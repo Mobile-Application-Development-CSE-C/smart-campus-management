@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/demo_user.dart';
+import '../../routes/app_routes.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/campus_logo.dart';
 import '../../widgets/custom_button.dart';
@@ -17,6 +19,13 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
+  String? _authErrorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    DemoAuthService.logout();
+  }
 
   @override
   void dispose() {
@@ -25,24 +34,38 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _clearAuthError() {
+    if (_authErrorMessage != null) {
+      setState(() {
+        _authErrorMessage = null;
+      });
+    }
+  }
+
   void _handleSignIn() {
     FocusScope.of(context).unfocus();
+    _clearAuthError();
+
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    final enteredId = _identifierController.text.trim();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Demo login successful for "$enteredId". '
-            'Authentication will be connected in a later phase.',
-          ),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    final result = DemoAuthService.authenticate(
+      userId: _identifierController.text,
+      password: _passwordController.text,
+    );
+
+    if (!result.isSuccess) {
+      setState(() {
+        _authErrorMessage = result.errorMessage;
+      });
+      return;
+    }
+
+    final user = result.user!;
+    Navigator.of(context).pushReplacementNamed(
+      AppRoutes.routeForRole(user.role),
+    );
   }
 
   void _handleForgotPassword() {
@@ -157,10 +180,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           CustomTextField(
                             controller: _identifierController,
                             label: 'Institutional ID / Email',
-                            hintText: 'Enter your ID or institutional email',
+                            hintText: 'Enter your User ID (e.g. STU001)',
                             prefixIcon: Icons.badge_outlined,
                             keyboardType: TextInputType.emailAddress,
                             textInputAction: TextInputAction.next,
+                            onChanged: (_) => _clearAuthError(),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
                                 return 'Please enter your institutional ID or email.';
@@ -177,6 +201,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             prefixIcon: Icons.lock_outline_rounded,
                             isPassword: true,
                             textInputAction: TextInputAction.done,
+                            onChanged: (_) => _clearAuthError(),
                             onFieldSubmitted: (_) => _handleSignIn(),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
@@ -207,6 +232,43 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
+                          if (_authErrorMessage != null) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF2F2),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppColors.error.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline_rounded,
+                                    color: AppColors.error,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _authErrorMessage!,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.error,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 12),
 
                           CustomButton(
